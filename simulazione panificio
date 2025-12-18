@@ -1,0 +1,170 @@
+https://github.com/salvatorechiffi/simulazione-panificio/blob/main/simulazione%20panificio.py
+
+
+import random
+
+# --- PARTE 1: Momento della definizione del programma ---
+def generazione_stato_risorse():
+    """
+    Questa è la parte che simula lo stato giornaliero delle risorse.
+    Le variabili indipendenti qui introdotte influenzeranno tutto il processo produttivo successivo.
+    """
+    # Da questo dizionario vengono introdotti due fattori critici:
+    # 1. L'efficienza del forno: un elemento float tra 0.5 (50%) e 1.0 (100%).
+    #    Può simulare guasti parziali come, per esempio, manutenzione o problemi tecnici.
+    # 2. Materie prime: indicano la quantità di farina disponibile in magazzino ( espressa in Kg).
+    return {
+        'efficienza_del_forno': random.uniform(0.5, 1.0),
+        'kg_di_farina_disponibili': random.randint(90, 150)
+    }
+
+# --- PARTE 2: La domanda di mercato ---
+def crea_piano_produzione(prodotti, qta_min, qta_max):
+    """
+    Questa parte genera la domanda teorica  di mercato di ogni prodotto.
+    """
+    # Viene utilizzata una 'Dictionary Comprehension' per creare il piano in modo corto e contenuto.
+    # Viene assegnato un numero casuale di ordini per ogni prodotto della lista,
+    # compreso tra un minimo e un massimo definiti nel codice.
+    return {prodotto: random.randint(qta_min, qta_max) for prodotto in prodotti}
+
+# --- PARTE 3: Parametrizzazione condizionata (IL CUORE DEL SISTEMA) ---
+def imposta_parametri_panificio(prodotti, risorse):
+    """
+    Qui vengono generati i parametri operativi (tempi e capacità), in modo condizionato.
+    Avviene anche l'articolazione logica: i valori non sono puramente casuali,
+    ma dipendono invece dallo stato delle risorse, che è stato generato in precedenza.
+    """
+    # Viene estratta  l'efficienza attuale, per usarla nei calcoli
+    efficienza = risorse['efficienza_del_forno']
+    
+    # Calcolo della Capacità Totale del Forno:
+    # La capacità base (per esempio, 400 unità) viene ridotta, nel caso l'efficienza fosse bassa.
+    capacita_di_base = 400
+    capacita_effettiva = int(capacita_di_base * efficienza)
+    
+    # Avviene l'inizializzazione del dizionario principale dei parametri
+    parametri = {
+        'capacita_totale': capacita_effettiva,      # Capacità, che è influenzata dall'efficienza
+        'dettagli_dei_prodotti': {},                    # Sotto-dizionario, per i singoli prodotti
+        'limite_materie_prime': risorse['kg_di_farina_disponibili'] # Vincolo di magazzino
+    }
+    
+    # Parametro fisso:  esso stima del consumo di farina per singola unità di prodotto del programma
+    consumo_medio_unitario = 0.5  
+    
+    # Definizione dei tempi base per ogni prodotto (Più realistico)
+    # Per maggiore coerenza, assegniamo valori fissi
+    tempi_standard = {
+        "Pane ai cereali": 1,
+        "Baguette": 2,
+        "Focaccia barese": 3
+    }
+
+    # Si usa un ciclo for per definire le specifiche di ogni prodotto
+    for p in prodotti:
+        # Generazione del tempo base casuale (variabilità intrinseca del processo)
+        tempo_base = tempi_standard.get(p, 3)
+        
+        # Calcolo del Tempo Reale:
+        # Se l'efficienza diminuisce, il tempo totale viene aumentato.
+        # Un esempio: Se tempo base è 5 min, e efficienza è 0.5 (50%), il tempo diverrà 10 min.
+        tempo_reale = int(tempo_base / efficienza)
+        
+        # Si popola il dizionario annidato
+        parametri['dettagli_dei_prodotti'][p] = {
+            'tempo_unitario': tempo_reale,           # Il tempo che viene calcolato in base all'efficienza
+            'max_prodotto': random.randint(80, 100), # Il limite fisico, specifico per tipo di prodotto
+            'consumo_mp': consumo_medio_unitario      # Il fabbisogno materiale
+        }
+    return parametri
+
+# --- PARTE 4: Ottimizzazione, e rispetto dei vincoli ---
+def aggiusta_piano_per_limiti(piano, parametri):
+    """
+    Il piano di produzione ideale viene adattato ai vincoli reali (sia fisici che di risorse).
+    """
+    # Viene creata una copia del piano, per non toccare l'originale 
+    piano_corretto = piano.copy()
+    dettagli = parametri['dettagli_dei_prodotti']
+    # --- Limite specifico per ogni prodotto ---
+    # Imposta i limiti per ogni prodotto
+    for p in piano_corretto:
+        limite_fisico = dettagli[p]['max_prodotto']
+        if piano_corretto[p] > limite_fisico:
+            piano_corretto[p] = limite_fisico
+    
+    
+    # FASE 1: Controllo caterie prime (Disponibilità della farina)
+    # Viene calcolata quanta farina serve per soddifare il piano
+    kg_necessari_totali = sum(qta * dettagli[p]['consumo_mp'] for p, qta in piano_corretto.items())
+    kg_disponibili = parametri['limite_materie_prime']
+    
+    # Nel caso la farina non fosse sufficiente, la produzione di tutti i prodotti viene ridotta in proporzione
+    if kg_necessari_totali > 0 and  kg_necessari_totali > kg_disponibili:
+        rapporto_mp = kg_disponibili / kg_necessari_totali
+        for p in piano_corretto:
+            # Vien riassaegnata la quantità scalata (cast a int per avere numeri interi)
+            piano_corretto[p] = int(piano_corretto[p] * rapporto_mp)
+
+    # FASE 2: Controllo della capacità produttiva (spazio nel forno)
+    # Viene calcolato il totale dei pezzi da infornare dopo il primo controllo 
+    totale_produzione = sum(piano_corretto.values())
+    
+    # Se il forno non può contenere tutto (tenendo conto dell'efficienza ridotta), tagliamo ulteriormente
+    if totale_produzione > parametri['capacita_totale'] and totale_produzione > 0:
+        rapporto_cap = parametri['capacita_totale'] / totale_produzione
+        for p in piano_corretto:
+            piano_corretto[p] = int(piano_corretto[p] * rapporto_cap)
+            
+    return piano_corretto
+
+# --- PARTE 5: Calcolo finale del programma ---
+def calcola_ore_lavoro(piano, parametri):
+    """
+    Viene calcolato tempo totale di lavorazione, basandosi sul piano finale,
+     sui tempi unitari (che tengono conto dei ritardi da inefficienza).
+    """
+    # Viene utilizzata  una generator expression dentro sum() per efficienza di memoria.
+    # Moltiplica quantità * tempo per ogni prodotto,  e dopo somma i risultati.
+    return sum(qta * parametri['dettagli_dei_prodotti'][prod]['tempo_unitario'] 
+               for prod, qta in piano.items())
+
+# --- MAIN ---
+def main():
+    """La funzione principale di tutta la simulazione."""
+    print("--- Avvio simulazione del panificio ---")
+    
+    # 1. Setup iniziale
+    PRODOTTI = ["Pane ai cereali", "Baguette", "Focaccia barese"]
+    
+    # 2. Si genera lo scenario (meteo produttivo)
+    risorse_oggi = generazione_stato_risorse()
+    print(f"Stato dei macchinari (Efficienza): {risorse_oggi['efficienza_del_forno']:.2f}")
+    print(f"Materie prime disponibili: {risorse_oggi['kg_di_farina_disponibili']} Kg")
+
+    # 3. Si configurano i parametri
+    # I parametri vengono qui calcolati, in base allo scenario appena generato
+    params = imposta_parametri_panificio(PRODOTTI, risorse_oggi)
+    print(f"Capacità forno calcolata: {params['capacita_totale']} unità")
+    
+    # 4. Generazione della domanda (il piano ideale)
+    piano_ideale = crea_piano_produzione(PRODOTTI, 80, 200)
+    
+    # 5. Adattamento alla realtà (piano ridimensionato)
+    # Il piano viene ridimensionato nel caso di problemi di farina o macchinari
+    piano_reale = aggiusta_piano_per_limiti(piano_ideale, params)
+    
+    # 6. Output dei risultati finali
+    print("\n## Piano di produzione finale (ottimizzato) ##")
+    for p, qta in piano_reale.items():
+        print(f" - {p}: {qta} pz")
+        
+    # Calcolo tempi finali
+    minuti = calcola_ore_lavoro(piano_reale, params)
+    
+    # Utilizzo di f-string, allo scopo di  formattare l'output finale in ore e minuti
+    print(f"\nTempo totale di lavorazione: {minuti // 60} ore e {minuti % 60} minuti.")
+
+if __name__ == "__main__":
+    main()
